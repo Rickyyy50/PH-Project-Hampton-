@@ -108,13 +108,13 @@ export const botConfig = {
     colors: {
       // Main brand colors.
       primary: "#6D14C4",
-      secondary: "#2F3136",
+      secondary: "#6D14C4",
 
       // Standard status colors for success/error/warning/info messages.
-      success: "#57F287",
-      error: "#ED4245",
-      warning: "#FEE75C",
-      info: "#3498DB",
+      success: "#6D14C4",
+      error: "#6D14C4",
+      warning: "#6D14C4",
+      info: "#6D14C4",
 
       // Neutral utility colors.
       light: "#FFFFFF",
@@ -131,14 +131,14 @@ export const botConfig = {
 
       // Feature-specific colors.
       giveaway: {
-        active: "#57F287",
-        ended: "#ED4245",
+        active: "#6D14C4",
+        ended: "#6D14C4",
       },
       ticket: {
-        open: "#57F287",
-        claimed: "#FAA61A",
-        closed: "#ED4245",
-        pending: "#99AAB5",
+        open: "#6D14C4",
+        claimed: "#6D14C4",
+        closed: "#6D14C4",
+        pending: "#6D14C4",
       },
       economy: "#F1C40F",
       birthday: "#E91E63",
