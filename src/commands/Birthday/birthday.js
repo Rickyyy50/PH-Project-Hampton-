@@ -1,97 +1,96 @@
-import { SlashCommandBuilder, MessageFlags, ChannelType } from 'discord.js';
-import { createEmbed, successEmbed } from '../../utils/embeds.js';
+import {
+  SlashCommandBuilder,
+  MessageFlags,
+  ChannelType,
+  PermissionFlagsBits,
+} from 'discord.js';
+import { createEmbed } from '../../utils/embeds.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
-import birthdaySet from './modules/birthday_set.js';
-import birthdayInfo from './modules/birthday_info.js';
-import birthdayList from './modules/birthday_list.js';
-import birthdayRemove from './modules/birthday_remove.js';
-import nextBirthdays from './modules/next_birthdays.js';
-import birthdaySetchannel from './modules/birthday_setchannel.js';
-
-import { InteractionHelper } from '../../utils/interactionHelper.js';
 export default {
-    data: new SlashCommandBuilder()
-        .setName('birthday')
-        .setDescription('Birthday system commands')
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('set')
-                .setDescription('Set your birthday')
-                .addIntegerOption(option =>
-                    option
-                        .setName('month')
-                        .setDescription('Birth month (1-12)')
-                        .setRequired(true)
-                        .setMinValue(1)
-                        .setMaxValue(12)
-                )
-                .addIntegerOption(option =>
-                    option
-                        .setName('day')
-                        .setDescription('Birth day (1-31)')
-                        .setRequired(true)
-                        .setMinValue(1)
-                        .setMaxValue(31)
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('info')
-                .setDescription('View birthday information')
-                .addUserOption(option =>
-                    option
-                        .setName('user')
-                        .setDescription('User to check birthday for')
-                        .setRequired(false)
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('list')
-                .setDescription('List all birthdays in the server')
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('remove')
-                .setDescription('Remove your birthday')
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('next')
-                .setDescription('Show upcoming birthdays')
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('setchannel')
-                .setDescription('Set or disable the channel for birthday announcements. (Manage Server required)')
-                .addChannelOption(option =>
-                    option
-                        .setName('channel')
-                        .setDescription('The text channel for announcements. Leave empty to disable.')
-                        .addChannelTypes(ChannelType.GuildText)
-                        .setRequired(false)
-                )
-        ),
+  data: new SlashCommandBuilder()
+    .setName('announce')
+    .setDescription('Send an announcement embed and ping @everyone')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((option) =>
+      option
+        .setName('channel')
+        .setDescription('The text or announcement channel to send the message in')
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(true)
+    )
+    .addStringOption((option) =>
+      option
+        .setName('message')
+        .setDescription('Announcement text (use \\n for new lines)')
+        .setRequired(true)
+    )
+    .addStringOption((option) =>
+      option
+        .setName('title')
+        .setDescription('Optional title for the announcement embed')
+        .setRequired(false)
+    )
+    .addRoleOption((option) =>
+      option
+        .setName('role')
+        .setDescription('Optional extra role to ping alongside @everyone')
+        .setRequired(false)
+    ),
 
-    async execute(interaction, config, client) {
-        const subcommand = interaction.options.getSubcommand();
+  async execute(interaction, config, client) {
+    const channel = interaction.options.getChannel('channel', true);
+    const rawMessage = interaction.options.getString('message', true);
+    const title =
+      interaction.options.getString('title') ||
+      config?.announcements?.defaultTitle ||
+      'Announcement';
+    const extraRole = interaction.options.getRole('role');
 
-        switch (subcommand) {
-            case 'set':
-                return await birthdaySet.execute(interaction, config, client);
-            case 'info':
-                return await birthdayInfo.execute(interaction, config, client);
-            case 'list':
-                return await birthdayList.execute(interaction, config, client);
-            case 'remove':
-                return await birthdayRemove.execute(interaction, config, client);
-            case 'next':
-                return await nextBirthdays.execute(interaction, config, client);
-            case 'setchannel':
-                return await birthdaySetchannel.execute(interaction, config, client);
-            default:
-                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Unknown subcommand' });
-        }
+    const formattedMessage = rawMessage.replace(/\\n/g, '\n');
+
+    const mentions = ['@everyone'];
+    if (extraRole) {
+      mentions.push(`<@&${extraRole.id}>`);
     }
+    const mentionContent = mentions.join(' ');
+
+    const embed = createEmbed({
+      title,
+      description: formattedMessage,
+      color: config?.colors?.primary,
+      thumbnail:
+        config?.announcements?.defaultThumbnail ||
+        config?.embeds?.thumbnail ||
+        interaction.guild?.iconURL({ size: 256 }),
+      footer: config?.embeds?.footer?.text
+        ? {
+            text: config.embeds.footer.text,
+            iconURL: config.embeds.footer.icon,
+          }
+        : undefined,
+    });
+
+    try {
+      await channel.send({
+        content: mentionContent,
+        embeds: [embed],
+        allowedMentions: {
+          parse: ['everyone'],
+          roles: extraRole ? [extraRole.id] : [],
+        },
+      });
+
+      return await interaction.reply({
+        content: `Announcement sent to ${channel}.`,
+        flags: MessageFlags.Ephemeral,
+      });
+    } catch (error) {
+      return await replyUserError(interaction, {
+        type: ErrorTypes.PERMISSION,
+        message: 'Could not send the announcement. Make sure I have permission to post and mention in that channel.',
+        error,
+      });
+    }
+  },
 };
