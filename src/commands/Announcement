@@ -1,0 +1,110 @@
+{
+  SlashCommandBuilder,
+  EmbedBuilder,
+  ChannelType,
+  PermissionFlagsBits,
+} from "discord.js";
+import { botConfig, getColor } from "../../config/botConfig.js";
+import { logger } from "../../utils/logger.js";
+
+export default {
+  data: new SlashCommandBuilder()
+    .setName("announce")
+    .setDescription("Send a formatted announcement embed and ping @everyone")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((option) =>
+      option
+        .setName("channel")
+        .setDescription("Channel to post the announcement in")
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(true)
+    )
+    .addStringOption((option) =>
+      option
+        .setName("message")
+        .setDescription("Announcement body (use \\n for new lines)")
+        .setRequired(true)
+    )
+    .addRoleOption((option) =>
+      option
+        .setName("role")
+        .setDescription("Optional additional role to ping along with @everyone")
+        .setRequired(false)
+    )
+    .addStringOption((option) =>
+      option
+        .setName("title")
+        .setDescription("Optional embed title")
+        .setRequired(false)
+    )
+    .addStringOption((option) =>
+      option
+        .setName("thumbnail")
+        .setDescription("Optional image URL for the thumbnail")
+        .setRequired(false)
+    ),
+
+  async execute(interaction) {
+    const channel = interaction.options.getChannel("channel", true);
+    const rawMessage = interaction.options.getString("message", true);
+    const role = interaction.options.getRole("role");
+    const title =
+      interaction.options.getString("title") ||
+      botConfig.announcements?.defaultTitle ||
+      "Announcement";
+    const thumbnailUrl =
+      interaction.options.getString("thumbnail") ||
+      botConfig.announcements?.defaultThumbnail ||
+      botConfig.embeds?.thumbnail ||
+      interaction.guild?.iconURL({ size: 256 }) ||
+      null;
+
+    const formattedBody = rawMessage.replace(/\\n/g, "\n");
+
+    const pings = ["@everyone"];
+    if (role) {
+      pings.push(`<@&${role.id}>`);
+    }
+    const pingContent = pings.join(" ");
+
+    const embed = new EmbedBuilder()
+      .setColor(getColor("primary"))
+      .setTitle(title)
+      .setDescription(formattedBody);
+
+    if (thumbnailUrl) {
+      embed.setThumbnail(thumbnailUrl);
+    }
+
+    if (botConfig.embeds?.footer?.text) {
+      embed.setFooter({
+        text: botConfig.embeds.footer.text,
+        iconURL: botConfig.embeds.footer.icon || undefined,
+      });
+    }
+
+    try {
+      await channel.send({
+        content: pingContent,
+        embeds: [embed],
+        allowedMentions: {
+          parse: ["everyone"],
+          roles: role ? [role.id] : [],
+        },
+      });
+
+      await interaction.reply({
+        content: `Announcement sent to <#${channel.id}> (${pingContent}).`,
+        ephemeral: true,
+      });
+    } catch (error) {
+      logger.error("Failed to send announcement:", error);
+      await interaction.reply({
+        content:
+          "Could not send the announcement. Check my permissions in that channel.",
+        ephemeral: true,
+      });
+    }
+  },
+};
+
